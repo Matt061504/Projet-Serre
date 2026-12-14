@@ -4,7 +4,6 @@
  *
  *   DROITE  : pompe marche / arret (arret auto apres HW_TEST_PUMP_MAX_MS)
  *   GAUCHE  : ventilateur marche / arret
- *   MENU    : chauffage marche / arret
  *   MODE    : tout arreter
  *   ARROSAGE : affichage de l'evenement (test du bouton)
  *   P1 / P2  : intensite / spectre de la LED RGB

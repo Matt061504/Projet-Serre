@@ -24,7 +24,6 @@ typedef enum
 {
     ACT_POMPE = 0,
     ACT_VENTILO,
-    ACT_CHAUFFAGE,
     ACT_LED,
     ACT_COUNT
 } serre_act_t;

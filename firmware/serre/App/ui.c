@@ -70,7 +70,7 @@ static const ui_item_t items[] =
 #define ITEM_COUNT     ((uint8_t)(sizeof(items) / sizeof(items[0])))
 #define ITEM_QUITTER   ITEM_COUNT   /* derniere entree du menu */
 
-static const char *const act_noms[ACT_COUNT] = { "POMPE", "VENTILO", "CHAUFF.", "LED" };
+static const char *const act_noms[ACT_COUNT] = { "POMPE", "VENTILO", "LED" };
 
 static ui_state_t state = UI_PAGES;
 static uint8_t page;
@@ -177,8 +177,7 @@ static void afficher_page(char *l1, char *l2)
     case 1:   /* actionneurs */
         snprintf(l1, 17, "POMPE:%-3s V:%s", on_off(serre_act_is_on(ACT_POMPE)),
                  on_off(serre_act_is_on(ACT_VENTILO)));
-        snprintf(l2, 17, "CHAUF:%-3s L:%u%%", on_off(serre_act_is_on(ACT_CHAUFFAGE)),
-                 serre_led_percent());
+        snprintf(l2, 17, "LED:%u%%", serre_led_percent());
         break;
 
     case 2:   /* horloge */

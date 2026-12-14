@@ -2,11 +2,11 @@
  * @file    serre.c
  * @brief   Logique de la serre.
  *
- * AUTO   : ventilateur / chauffage par hysteresis autour de la temperature cible,
+ * AUTO   : ventilateur par hysteresis autour de la temperature cible,
  *          cycle d'arrosage (arrosage -> attente d'absorption -> nouvelle mesure),
  *          eclairage entre debut et fin du jour (RTC) avec lever / coucher progressifs.
  * MANUEL : actionneurs pilotes depuis l'ecran, securites toujours actives.
- * DEFAUT : capteur de temperature hors plage ou surchauffe -> pompe et chauffage coupes,
+ * DEFAUT : capteur de temperature hors plage ou surchauffe -> pompe coupee,
  *          LED rouge clignotante. Retour automatique au mode precedent quand le defaut disparait.
  */
 #include "serre.h"
@@ -16,7 +16,6 @@
 #include "analog_in.h"
 #include "pot.h"
 #include "motodriver.h"
-#include "heater.h"
 #include "lighting.h"
 #include <stdio.h>
 
@@ -265,20 +264,6 @@ static void regulation_auto(void)
         cmd[ACT_VENTILO] = false;
     }
 
-    /* Chauffage : ON sous Tc - 2, OFF au-dessus de Tc - 1, jamais avec le ventilateur */
-    if (temp_x10 < tc - 20)
-    {
-        cmd[ACT_CHAUFFAGE] = true;
-    }
-    else if (temp_x10 > tc - 10)
-    {
-        cmd[ACT_CHAUFFAGE] = false;
-    }
-    if (cmd[ACT_VENTILO])
-    {
-        cmd[ACT_CHAUFFAGE] = false;
-    }
-
     /* Arrosage : sec -> arrosage -> absorption -> nouvelle mesure */
     switch (arrosage)
     {
@@ -314,7 +299,6 @@ static void regulation_auto(void)
 static void regulation_manuel(void)
 {
     cmd[ACT_VENTILO] = manuel[ACT_VENTILO];
-    cmd[ACT_CHAUFFAGE] = manuel[ACT_CHAUFFAGE];
     led_percent = manuel[ACT_LED] ? (uint8_t)g_settings.led_intensite : 0U;
 }
 
@@ -323,20 +307,13 @@ static void sorties_appliquer(void)
 {
     bool pompe = pompe_active;
     bool ventilo = cmd[ACT_VENTILO];
-    bool chauffage = cmd[ACT_CHAUFFAGE];
 
     if (mode == SERRE_DEFAUT)
     {
         pompe = false;
-        chauffage = false;
         ventilo = (defaut == DEFAUT_SURCHAUFFE);   /* on ventile pour refroidir */
         pompe_arreter();
     }
-    if (ventilo)
-    {
-        chauffage = false;
-    }
-
     /* Demarrages decales de 200 ms entre pompe et ventilateur */
     if (pompe && !motodriver_is_on(MOTOR_PUMP))
     {
@@ -364,13 +341,8 @@ static void sorties_appliquer(void)
         (void)motodriver_set(MOTOR_FAN, false);
     }
 
-    if (chauffage != heater_is_on())
-    {
-        heater_set(chauffage);
-    }
-
-    /* Puissance reduite de l'eclairage pendant la pompe ou le chauffage */
-    if (pompe || chauffage)
+    /* Puissance reduite de l'eclairage pendant l'arrosage */
+    if (pompe)
     {
         led_percent = (uint8_t)(led_percent / 2U);
     }
@@ -381,7 +353,6 @@ static void sorties_appliquer(void)
 void serre_init(void)
 {
     motodriver_init();
-    heater_init();
     if (analog_init() != 0)
     {
         printf("[SERRE] ERREUR initialisation ADC\n");
@@ -488,15 +459,6 @@ void serre_manual_toggle(serre_act_t act)
             pompe_arreter();
         }
     }
-    /* Chauffage et ventilateur jamais ensemble */
-    if ((act == ACT_CHAUFFAGE) && manuel[ACT_CHAUFFAGE])
-    {
-        manuel[ACT_VENTILO] = false;
-    }
-    if ((act == ACT_VENTILO) && manuel[ACT_VENTILO])
-    {
-        manuel[ACT_CHAUFFAGE] = false;
-    }
 }
 
 bool serre_act_is_on(serre_act_t act)
@@ -505,7 +467,6 @@ bool serre_act_is_on(serre_act_t act)
     {
     case ACT_POMPE:     return motodriver_is_on(MOTOR_PUMP);
     case ACT_VENTILO:   return motodriver_is_on(MOTOR_FAN);
-    case ACT_CHAUFFAGE: return heater_is_on();
     case ACT_LED:       return (mode == SERRE_MANUEL) ? manuel[ACT_LED] : (led_percent > 0U);
     default:            return false;
     }
