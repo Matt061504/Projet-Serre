@@ -58,7 +58,7 @@ static const ui_item_t items[] =
     { "Seuil humid.",  &g_settings.seuil_hum,        5,   95,  1,  5,  FMT_PCT },
     { "Duree arros.",  &g_settings.duree_arrosage_s, 1,   30,  1,  5,  FMT_SEC },
     { "Attente arros", &g_settings.attente_s,        10,  900, 10, 60, FMT_SEC },
-    { "Dose bouton",   &g_settings.dose_s,           1,   10,  1,  2,  FMT_SEC },
+    { "Arrosage man.", &g_settings.dose_s,           1,   10,  1,  2,  FMT_SEC },
     { "Seuil lumiere", &g_settings.seuil_lum,        0,   100, 5,  10, FMT_PCT },
     { "Debut jour",    &g_settings.debut_h,          0,   23,  1,  3,  FMT_HEURE },
     { "Fin jour",      &g_settings.fin_h,            0,   23,  1,  3,  FMT_HEURE },
@@ -168,7 +168,14 @@ static void afficher_page(char *l1, char *l2)
         {
             strcpy(t, "--.-");
         }
-        snprintf(l1, 17, "T:%sC  H:%u%%", t, serre_humidite());
+        if (serre_sol_present())
+        {
+            snprintf(l1, 17, "T:%sC  H:%u%%", t, serre_humidite());
+        }
+        else
+        {
+            snprintf(l1, 17, "T:%sC  H:ERR", t);
+        }
         fmt_temp(t, sizeof(t), g_settings.temp_cible_x10);
         snprintf(l2, 17, "Tc:%sC", t);
         a_droite(l2, mode_texte());
@@ -220,7 +227,8 @@ static void afficher(void)
     char l2[LCD_COLS + 1] = "";
     char v[12];
 
-    if (serre_get_mode() == SERRE_DEFAUT)
+    if ((serre_get_mode() == SERRE_DEFAUT) &&
+        !(serre_defaut_sol() && ((state == UI_MENU) || (state == UI_EDIT) || (state == UI_CONFIRM))))
     {
         ui_ligne(0U, "!! DEFAUT !!");
         ui_ligne(1U, serre_defaut_texte());
@@ -409,8 +417,8 @@ static void ui_boutons(void)
     button_event_t g = ev[BTN_ID_GAUCHE];
     button_event_t d = ev[BTN_ID_DROITE];
 
-    /* En defaut : aucune commande */
-    if (serre_get_mode() == SERRE_DEFAUT)
+    /* En defaut : aucune commande, sauf defaut capteur de sol (MENU reste utilisable pour le calibrer) */
+    if ((serre_get_mode() == SERRE_DEFAUT) && !serre_defaut_sol())
     {
         return;
     }
@@ -572,6 +580,7 @@ void ui_init(void)
 void ui_step(void)
 {
     ui_boutons();
+    serre_set_menu_actif((state == UI_MENU) || (state == UI_EDIT) || (state == UI_CONFIRM));
 
     /* Le mode de la serre peut changer seul (defaut, fin de defaut) */
     serre_mode_t m = serre_get_mode();

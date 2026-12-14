@@ -23,6 +23,8 @@
 #define DEMARRAGE_ECART_MS   200U    /* ecart entre deux demarrages de moteur (appel de courant) */
 #define TEMP_MV_MIN          300U    /* -20 degC : en dessous, capteur debranche ou en defaut */
 #define TEMP_MV_MAX          1500U   /* 100 degC */
+#define SOL_MV_MIN           200U    /* en dessous : capteur de sol debranche (entree a ~0 V) */
+#define SOL_HUM_MAX          95U     /* au-dessus : mesure incoherente -> erreur capteur */
 
 typedef enum
 {
@@ -35,7 +37,8 @@ typedef enum
 {
     DEFAUT_AUCUN = 0,
     DEFAUT_CAPTEUR_TEMP,
-    DEFAUT_SURCHAUFFE
+    DEFAUT_SURCHAUFFE,
+    DEFAUT_CAPTEUR_SOL
 } defaut_t;
 
 static serre_mode_t mode = SERRE_AUTO;
@@ -48,6 +51,9 @@ static bool temp_ok;
 static int16_t temp_x10;
 static uint16_t sol_mv;
 static uint8_t humidite;
+static bool sol_ok;
+static bool menu_actif;              /* menu ouvert : defaut capteur de sol ignore (calibration) */
+static bool sol_ok_affiche = true;   /* evite de repeter le message */
 static int16_t lumiere = -1;
 
 /* commandes demandees (avant securites) */
@@ -87,6 +93,7 @@ static void serre_mesurer(void)
         sol_mv = 0U;
     }
 
+
     /* Humidite : 0 % a la tension "sec", 100 % a la tension "humide" (le capteur baisse quand c'est humide) */
     int32_t sec = g_settings.calib_sec_mv;
     int32_t hum = g_settings.calib_hum_mv;
@@ -104,6 +111,21 @@ static void serre_mesurer(void)
         pct = 100;
     }
     humidite = (uint8_t)pct;
+
+    /* Erreur capteur : entree a ~0 V (debranche) ou humidite > 95 % (incoherent) */
+    sol_ok = (sol_mv >= SOL_MV_MIN) && (humidite <= SOL_HUM_MAX);
+    if (sol_ok != sol_ok_affiche)
+    {
+        sol_ok_affiche = sol_ok;
+        if (sol_ok)
+        {
+            printf("[SERRE] Capteur de sol OK\n");
+        }
+        else
+        {
+            printf("[SERRE] ERREUR capteur de sol (%u mV, %u%%) : arrosage auto bloque\n", sol_mv, humidite);
+        }
+    }
 
 #if ANALOG_LUMI_PRESENT
     uint16_t lmv = 0U;
@@ -130,12 +152,18 @@ static void serre_surveiller_defauts(void)
         /* hysteresis : sortie de surchauffe sous 38 degC */
         d = DEFAUT_SURCHAUFFE;
     }
+    else if (!sol_ok && !menu_actif)
+    {
+        /* capteur de sol debranche ou humidite > 95 % */
+        d = DEFAUT_CAPTEUR_SOL;
+    }
 
     if ((d != DEFAUT_AUCUN) && (mode != SERRE_DEFAUT))
     {
         mode_avant_defaut = mode;
         mode = SERRE_DEFAUT;
-        printf("[SERRE] DEFAUT : %s\n", (d == DEFAUT_CAPTEUR_TEMP) ? "capteur temperature" : "surchauffe");
+        printf("[SERRE] DEFAUT : %s\n", (d == DEFAUT_CAPTEUR_TEMP) ? "capteur temperature" :
+                                         ((d == DEFAUT_SURCHAUFFE) ? "surchauffe" : "capteur de sol"));
     }
     else if ((d == DEFAUT_AUCUN) && (mode == SERRE_DEFAUT))
     {
@@ -268,7 +296,7 @@ static void regulation_auto(void)
     switch (arrosage)
     {
     case ARROSAGE_ATTENTE_SEC:
-        if (humidite < (uint8_t)g_settings.seuil_hum)
+        if (sol_ok && (humidite < (uint8_t)g_settings.seuil_hum))
         {
             pompe_demarrer((uint32_t)g_settings.duree_arrosage_s * 1000U);
             arrosage = ARROSAGE_EN_COURS;
@@ -476,6 +504,9 @@ bool serre_temp_valid(void)       { return temp_ok; }
 int16_t serre_temp_x10(void)      { return temp_x10; }
 uint8_t serre_humidite(void)      { return humidite; }
 uint16_t serre_sol_mv(void)       { return sol_mv; }
+bool serre_sol_present(void)      { return sol_ok; }
+bool serre_defaut_sol(void)       { return (mode == SERRE_DEFAUT) && (defaut == DEFAUT_CAPTEUR_SOL); }
+void serre_set_menu_actif(bool actif) { menu_actif = actif; }
 int16_t serre_lumiere(void)       { return lumiere; }
 uint8_t serre_led_percent(void)   { return led_percent; }
 uint8_t serre_spectre(void)       { return pot_get_percent(POT_SPECTRE); }
@@ -487,6 +518,7 @@ const char *serre_defaut_texte(void)
     {
     case DEFAUT_CAPTEUR_TEMP: return "Capteur temp.";
     case DEFAUT_SURCHAUFFE:   return "Surchauffe >40C";
+    case DEFAUT_CAPTEUR_SOL:  return "Capteur sol";
     default:                  return "";
     }
 }
