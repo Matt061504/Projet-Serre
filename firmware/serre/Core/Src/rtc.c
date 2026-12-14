@@ -77,6 +77,11 @@ void MX_RTC_Init(void)
   LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_RTC);
 
   /* USER CODE BEGIN RTC_Init 1 */
+  /* Heure deja reglee depuis la derniere mise sous tension : on ne la remet pas a 00:00 */
+  if (LL_RTC_BKP_GetRegister(TAMP, LL_RTC_BKP_DR0) == 0x32F2U)
+  {
+    return;
+  }
 
   /* USER CODE END RTC_Init 1 */
   RTC_InitStruct.HourFormat = LL_RTC_HOURFORMAT_24HOUR;

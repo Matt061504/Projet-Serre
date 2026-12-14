@@ -106,10 +106,10 @@ void MX_GPIO_Init(void)
   LL_GPIO_Init(FAN_GPIO_Port, &GPIO_InitStruct);
 
   /**/
-  GPIO_InitStruct.Pin = BTN_PLUS_Pin;
+  GPIO_InitStruct.Pin = BTN_DROITE_Pin;
   GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
-  LL_GPIO_Init(BTN_PLUS_GPIO_Port, &GPIO_InitStruct);
+  LL_GPIO_Init(BTN_DROITE_GPIO_Port, &GPIO_InitStruct);
 
   /**/
   GPIO_InitStruct.Pin = LCD_RS_Pin;
@@ -136,16 +136,16 @@ void MX_GPIO_Init(void)
   LL_GPIO_Init(LED_USER_GPIO_Port, &GPIO_InitStruct);
 
   /**/
-  GPIO_InitStruct.Pin = BTN_OK_Pin;
+  GPIO_InitStruct.Pin = BTN_MENU_Pin;
   GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
-  LL_GPIO_Init(BTN_OK_GPIO_Port, &GPIO_InitStruct);
+  LL_GPIO_Init(BTN_MENU_GPIO_Port, &GPIO_InitStruct);
 
   /**/
-  GPIO_InitStruct.Pin = BTN_MINUS_Pin;
+  GPIO_InitStruct.Pin = BTN_GAUCHE_Pin;
   GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
-  LL_GPIO_Init(BTN_MINUS_GPIO_Port, &GPIO_InitStruct);
+  LL_GPIO_Init(BTN_GAUCHE_GPIO_Port, &GPIO_InitStruct);
 
   /**/
   GPIO_InitStruct.Pin = HEATER_Pin;
@@ -160,12 +160,6 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
   LL_GPIO_Init(BTN_MODE_GPIO_Port, &GPIO_InitStruct);
-
-  /**/
-  GPIO_InitStruct.Pin = BTN_ECRAN_Pin;
-  GPIO_InitStruct.Mode = LL_GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
-  LL_GPIO_Init(BTN_ECRAN_GPIO_Port, &GPIO_InitStruct);
 
   /**/
   GPIO_InitStruct.Pin = LCD_D7_Pin;
