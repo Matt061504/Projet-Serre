@@ -43,12 +43,11 @@ static void task_heartbeat(void)
     int16_t t = serre_temp_x10();
     int16_t ta = (t < 0) ? (int16_t)-t : t;
 
-    printf("[SERRE] %s  T:%s%d.%dC  H:%u%% (%u mV)  Pompe:%s Vent:%s Chauf:%s LED:%u%%\n",
+    printf("[SERRE] %s  T:%s%d.%dC  H:%u%% (%u mV)  Pompe:%s Vent:%s LED:%u%%\n",
            modes[serre_get_mode()], (t < 0) ? "-" : "", ta / 10, ta % 10,
            serre_humidite(), serre_sol_mv(),
            serre_act_is_on(ACT_POMPE) ? "ON" : "OFF",
            serre_act_is_on(ACT_VENTILO) ? "ON" : "OFF",
-           serre_act_is_on(ACT_CHAUFFAGE) ? "ON" : "OFF",
            serre_led_percent());
 #else
     printf("Serre OK - uptime %lu s\n", (unsigned long)(tick_get_ms() / 1000U));

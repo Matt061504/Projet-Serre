@@ -24,7 +24,6 @@ typedef enum
 {
     ACT_POMPE = 0,
     ACT_VENTILO,
-    ACT_CHAUFFAGE,
     ACT_LED,
     ACT_COUNT
 } serre_act_t;
@@ -53,6 +52,13 @@ bool serre_temp_valid(void);
 int16_t serre_temp_x10(void);          /* dixiemes de degC */
 uint8_t serre_humidite(void);          /* % humidite du sol (selon calibration) */
 uint16_t serre_sol_mv(void);           /* tension brute du capteur de sol */
+bool serre_sol_present(void);          /* false si erreur capteur de sol (debranche ou > 95 %) */
+
+/* true si le defaut en cours vient du capteur de sol (le menu reste accessible pour le calibrer) */
+bool serre_defaut_sol(void);
+
+/* Signale que le menu est ouvert : le defaut capteur de sol est alors ignore (calibration dans l'eau) */
+void serre_set_menu_actif(bool actif);
 int16_t serre_lumiere(void);           /* % luminosite, -1 si LDR absente */
 uint8_t serre_led_percent(void);       /* intensite appliquee a l'eclairage */
 uint8_t serre_spectre(void);           /* position du potentiometre de couleur (P2), 0..100 */

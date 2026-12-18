@@ -108,8 +108,8 @@ void Error_Handler(void);
 #define BTN_MENU_GPIO_Port GPIOA
 #define BTN_GAUCHE_Pin LL_GPIO_PIN_11
 #define BTN_GAUCHE_GPIO_Port GPIOA
-#define HEATER_Pin LL_GPIO_PIN_12
-#define HEATER_GPIO_Port GPIOA
+#define LIBRE_PA12_Pin LL_GPIO_PIN_12
+#define LIBRE_PA12_GPIO_Port GPIOA
 #define T_JTMS_Pin LL_GPIO_PIN_13
 #define T_JTMS_GPIO_Port GPIOA
 #define T_JTCK_Pin LL_GPIO_PIN_14

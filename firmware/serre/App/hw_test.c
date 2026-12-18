@@ -5,7 +5,6 @@
 #include "hw_test.h"
 #include "button.h"
 #include "motodriver.h"
-#include "heater.h"
 #include "tick.h"
 #include "analog_in.h"
 #include "pot.h"
@@ -32,10 +31,9 @@ static const char *on_off(bool on)
 
 void hw_test_print_state(void)
 {
-    printf("[TEST] Pompe:%s  Ventilo:%s  Chauffage:%s\n",
+    printf("[TEST] Pompe:%s  Ventilo:%s\n",
            on_off(motodriver_is_on(MOTOR_PUMP)),
-           on_off(motodriver_is_on(MOTOR_FAN)),
-           on_off(heater_is_on()));
+           on_off(motodriver_is_on(MOTOR_FAN)));
 }
 
 void hw_test_print_sensors(void)
@@ -101,7 +99,6 @@ void hw_test_light_step(void)
 void hw_test_init(void)
 {
     motodriver_init();
-    heater_init();
     button_init();
     if (analog_init() != 0)
     {
@@ -113,7 +110,7 @@ void hw_test_init(void)
     lcd_write_line(0U, "Test materiel");
 
     printf("[TEST] Mode test materiel\n");
-    printf("[TEST] DROITE pompe | GAUCHE ventilo | MENU chauffage | MODE tout arreter\n");
+    printf("[TEST] DROITE pompe | GAUCHE ventilo | MODE tout arreter\n");
     printf("[TEST] P1 intensite | P2 spectre de la LED RGB\n");
     hw_test_print_state();
 }
@@ -147,16 +144,9 @@ void hw_test_step(void)
         changed = true;
     }
 
-    if (ev[BTN_ID_MENU] == BUTTON_EVENT_SHORT)
-    {
-        heater_set(!heater_is_on());
-        changed = true;
-    }
-
     if (ev[BTN_ID_MODE] == BUTTON_EVENT_SHORT)
     {
         motodriver_stop_all();
-        heater_set(false);
         changed = true;
     }
 

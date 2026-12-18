@@ -2,11 +2,11 @@
  * @file    serre.c
  * @brief   Logique de la serre.
  *
- * AUTO   : ventilateur / chauffage par hysteresis autour de la temperature cible,
+ * AUTO   : ventilateur par hysteresis autour de la temperature cible,
  *          cycle d'arrosage (arrosage -> attente d'absorption -> nouvelle mesure),
  *          eclairage entre debut et fin du jour (RTC) avec lever / coucher progressifs.
  * MANUEL : actionneurs pilotes depuis l'ecran, securites toujours actives.
- * DEFAUT : capteur de temperature hors plage ou surchauffe -> pompe et chauffage coupes,
+ * DEFAUT : capteur de temperature hors plage ou surchauffe -> pompe coupee,
  *          LED rouge clignotante. Retour automatique au mode precedent quand le defaut disparait.
  */
 #include "serre.h"
@@ -16,7 +16,6 @@
 #include "analog_in.h"
 #include "pot.h"
 #include "motodriver.h"
-#include "heater.h"
 #include "lighting.h"
 #include <stdio.h>
 
@@ -24,6 +23,8 @@
 #define DEMARRAGE_ECART_MS   200U    /* ecart entre deux demarrages de moteur (appel de courant) */
 #define TEMP_MV_MIN          300U    /* -20 degC : en dessous, capteur debranche ou en defaut */
 #define TEMP_MV_MAX          1500U   /* 100 degC */
+#define SOL_MV_MIN           200U    /* en dessous : capteur de sol debranche (entree a ~0 V) */
+#define SOL_HUM_MAX          95U     /* au-dessus : mesure incoherente -> erreur capteur */
 
 typedef enum
 {
@@ -36,7 +37,8 @@ typedef enum
 {
     DEFAUT_AUCUN = 0,
     DEFAUT_CAPTEUR_TEMP,
-    DEFAUT_SURCHAUFFE
+    DEFAUT_SURCHAUFFE,
+    DEFAUT_CAPTEUR_SOL
 } defaut_t;
 
 static serre_mode_t mode = SERRE_AUTO;
@@ -49,6 +51,9 @@ static bool temp_ok;
 static int16_t temp_x10;
 static uint16_t sol_mv;
 static uint8_t humidite;
+static bool sol_ok;
+static bool menu_actif;              /* menu ouvert : defaut capteur de sol ignore (calibration) */
+static bool sol_ok_affiche = true;   /* evite de repeter le message */
 static int16_t lumiere = -1;
 
 /* commandes demandees (avant securites) */
@@ -88,6 +93,7 @@ static void serre_mesurer(void)
         sol_mv = 0U;
     }
 
+
     /* Humidite : 0 % a la tension "sec", 100 % a la tension "humide" (le capteur baisse quand c'est humide) */
     int32_t sec = g_settings.calib_sec_mv;
     int32_t hum = g_settings.calib_hum_mv;
@@ -105,6 +111,21 @@ static void serre_mesurer(void)
         pct = 100;
     }
     humidite = (uint8_t)pct;
+
+    /* Erreur capteur : entree a ~0 V (debranche) ou humidite > 95 % (incoherent) */
+    sol_ok = (sol_mv >= SOL_MV_MIN) && (humidite <= SOL_HUM_MAX);
+    if (sol_ok != sol_ok_affiche)
+    {
+        sol_ok_affiche = sol_ok;
+        if (sol_ok)
+        {
+            printf("[SERRE] Capteur de sol OK\n");
+        }
+        else
+        {
+            printf("[SERRE] ERREUR capteur de sol (%u mV, %u%%) : arrosage auto bloque\n", sol_mv, humidite);
+        }
+    }
 
 #if ANALOG_LUMI_PRESENT
     uint16_t lmv = 0U;
@@ -131,12 +152,18 @@ static void serre_surveiller_defauts(void)
         /* hysteresis : sortie de surchauffe sous 38 degC */
         d = DEFAUT_SURCHAUFFE;
     }
+    else if (!sol_ok && !menu_actif)
+    {
+        /* capteur de sol debranche ou humidite > 95 % */
+        d = DEFAUT_CAPTEUR_SOL;
+    }
 
     if ((d != DEFAUT_AUCUN) && (mode != SERRE_DEFAUT))
     {
         mode_avant_defaut = mode;
         mode = SERRE_DEFAUT;
-        printf("[SERRE] DEFAUT : %s\n", (d == DEFAUT_CAPTEUR_TEMP) ? "capteur temperature" : "surchauffe");
+        printf("[SERRE] DEFAUT : %s\n", (d == DEFAUT_CAPTEUR_TEMP) ? "capteur temperature" :
+                                         ((d == DEFAUT_SURCHAUFFE) ? "surchauffe" : "capteur de sol"));
     }
     else if ((d == DEFAUT_AUCUN) && (mode == SERRE_DEFAUT))
     {
@@ -265,25 +292,11 @@ static void regulation_auto(void)
         cmd[ACT_VENTILO] = false;
     }
 
-    /* Chauffage : ON sous Tc - 2, OFF au-dessus de Tc - 1, jamais avec le ventilateur */
-    if (temp_x10 < tc - 20)
-    {
-        cmd[ACT_CHAUFFAGE] = true;
-    }
-    else if (temp_x10 > tc - 10)
-    {
-        cmd[ACT_CHAUFFAGE] = false;
-    }
-    if (cmd[ACT_VENTILO])
-    {
-        cmd[ACT_CHAUFFAGE] = false;
-    }
-
     /* Arrosage : sec -> arrosage -> absorption -> nouvelle mesure */
     switch (arrosage)
     {
     case ARROSAGE_ATTENTE_SEC:
-        if (humidite < (uint8_t)g_settings.seuil_hum)
+        if (sol_ok && (humidite < (uint8_t)g_settings.seuil_hum))
         {
             pompe_demarrer((uint32_t)g_settings.duree_arrosage_s * 1000U);
             arrosage = ARROSAGE_EN_COURS;
@@ -314,7 +327,6 @@ static void regulation_auto(void)
 static void regulation_manuel(void)
 {
     cmd[ACT_VENTILO] = manuel[ACT_VENTILO];
-    cmd[ACT_CHAUFFAGE] = manuel[ACT_CHAUFFAGE];
     led_percent = manuel[ACT_LED] ? (uint8_t)g_settings.led_intensite : 0U;
 }
 
@@ -323,20 +335,13 @@ static void sorties_appliquer(void)
 {
     bool pompe = pompe_active;
     bool ventilo = cmd[ACT_VENTILO];
-    bool chauffage = cmd[ACT_CHAUFFAGE];
 
     if (mode == SERRE_DEFAUT)
     {
         pompe = false;
-        chauffage = false;
         ventilo = (defaut == DEFAUT_SURCHAUFFE);   /* on ventile pour refroidir */
         pompe_arreter();
     }
-    if (ventilo)
-    {
-        chauffage = false;
-    }
-
     /* Demarrages decales de 200 ms entre pompe et ventilateur */
     if (pompe && !motodriver_is_on(MOTOR_PUMP))
     {
@@ -364,13 +369,8 @@ static void sorties_appliquer(void)
         (void)motodriver_set(MOTOR_FAN, false);
     }
 
-    if (chauffage != heater_is_on())
-    {
-        heater_set(chauffage);
-    }
-
-    /* Puissance reduite de l'eclairage pendant la pompe ou le chauffage */
-    if (pompe || chauffage)
+    /* Puissance reduite de l'eclairage pendant l'arrosage */
+    if (pompe)
     {
         led_percent = (uint8_t)(led_percent / 2U);
     }
@@ -381,7 +381,6 @@ static void sorties_appliquer(void)
 void serre_init(void)
 {
     motodriver_init();
-    heater_init();
     if (analog_init() != 0)
     {
         printf("[SERRE] ERREUR initialisation ADC\n");
@@ -488,15 +487,6 @@ void serre_manual_toggle(serre_act_t act)
             pompe_arreter();
         }
     }
-    /* Chauffage et ventilateur jamais ensemble */
-    if ((act == ACT_CHAUFFAGE) && manuel[ACT_CHAUFFAGE])
-    {
-        manuel[ACT_VENTILO] = false;
-    }
-    if ((act == ACT_VENTILO) && manuel[ACT_VENTILO])
-    {
-        manuel[ACT_CHAUFFAGE] = false;
-    }
 }
 
 bool serre_act_is_on(serre_act_t act)
@@ -505,7 +495,6 @@ bool serre_act_is_on(serre_act_t act)
     {
     case ACT_POMPE:     return motodriver_is_on(MOTOR_PUMP);
     case ACT_VENTILO:   return motodriver_is_on(MOTOR_FAN);
-    case ACT_CHAUFFAGE: return heater_is_on();
     case ACT_LED:       return (mode == SERRE_MANUEL) ? manuel[ACT_LED] : (led_percent > 0U);
     default:            return false;
     }
@@ -515,6 +504,9 @@ bool serre_temp_valid(void)       { return temp_ok; }
 int16_t serre_temp_x10(void)      { return temp_x10; }
 uint8_t serre_humidite(void)      { return humidite; }
 uint16_t serre_sol_mv(void)       { return sol_mv; }
+bool serre_sol_present(void)      { return sol_ok; }
+bool serre_defaut_sol(void)       { return (mode == SERRE_DEFAUT) && (defaut == DEFAUT_CAPTEUR_SOL); }
+void serre_set_menu_actif(bool actif) { menu_actif = actif; }
 int16_t serre_lumiere(void)       { return lumiere; }
 uint8_t serre_led_percent(void)   { return led_percent; }
 uint8_t serre_spectre(void)       { return pot_get_percent(POT_SPECTRE); }
@@ -526,6 +518,7 @@ const char *serre_defaut_texte(void)
     {
     case DEFAUT_CAPTEUR_TEMP: return "Capteur temp.";
     case DEFAUT_SURCHAUFFE:   return "Surchauffe >40C";
+    case DEFAUT_CAPTEUR_SOL:  return "Capteur sol";
     default:                  return "";
     }
 }

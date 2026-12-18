@@ -70,7 +70,7 @@ void MX_GPIO_Init(void)
   LL_GPIO_ResetOutputPin(LED_USER_GPIO_Port, LED_USER_Pin);
 
   /**/
-  LL_GPIO_ResetOutputPin(HEATER_GPIO_Port, HEATER_Pin);
+  LL_GPIO_ResetOutputPin(LIBRE_PA12_GPIO_Port, LIBRE_PA12_Pin);
 
   /**/
   LL_GPIO_ResetOutputPin(LCD_D7_GPIO_Port, LCD_D7_Pin);
@@ -148,12 +148,12 @@ void MX_GPIO_Init(void)
   LL_GPIO_Init(BTN_GAUCHE_GPIO_Port, &GPIO_InitStruct);
 
   /**/
-  GPIO_InitStruct.Pin = HEATER_Pin;
+  GPIO_InitStruct.Pin = LIBRE_PA12_Pin;
   GPIO_InitStruct.Mode = LL_GPIO_MODE_OUTPUT;
   GPIO_InitStruct.Speed = LL_GPIO_SPEED_FREQ_LOW;
   GPIO_InitStruct.OutputType = LL_GPIO_OUTPUT_PUSHPULL;
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
-  LL_GPIO_Init(HEATER_GPIO_Port, &GPIO_InitStruct);
+  LL_GPIO_Init(LIBRE_PA12_GPIO_Port, &GPIO_InitStruct);
 
   /**/
   GPIO_InitStruct.Pin = BTN_MODE_Pin;
